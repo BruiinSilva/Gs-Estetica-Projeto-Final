@@ -22,7 +22,7 @@
 //    Local (demonstração): ""  (mesma origem, localhost:8080)
 //    Hospedado (Render):   "https://gs-estetica-backend.onrender.com"
 // ============================================================
-const API_BASE_URL = "";
+const API_BASE_URL = "https://gs-estetica-projeto-final-production.up.railway.app";
 
 // Chave usada para guardar o token no navegador.
 const TOKEN_KEY = "gs_token";
