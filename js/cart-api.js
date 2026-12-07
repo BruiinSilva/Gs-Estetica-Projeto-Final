@@ -15,9 +15,11 @@
  *    código copia e cola) quando o pagamento está configurado.
  *
  * COMO INSTALAR:
- *  1. Copie este arquivo para js/u.js no repositório
- *     (OU salve como js/cart-api.js e troque a tag <script>
- *     do u.js por ela no massagens.html).
+ *  1. Salve como js/cart-api.js e TROQUE a tag <script> do u.js
+ *     por ela no massagens.html. NÃO carregue u.js e cart-api.js
+ *     juntos: os dois declaram "let cart" e a página quebra.
+ *     (O carrossel não morava no u.js — ele está no scripit.js,
+ *     que continua na index.html. Nada do carrossel muda.)
  *  2. Carregue o api.js ANTES deste arquivo no massagens.html:
  *       <script src="js/app.js"></script>
  *       <script src="js/api.js"></script>
@@ -39,10 +41,15 @@ const cs = (el) => document.querySelectorAll(el);
 
 // ============================================================
 // 1) DESCOBRIR SE ESTAMOS LOGADOS
-//    A página recarrega ao entrar/sair, então basta checar
-//    uma vez quando o arquivo carrega.
+//    É uma FUNÇÃO, checada na hora de usar — e não uma variável
+//    lida uma vez quando o arquivo carrega. Assim, se o login
+//    mudar sem recarregar a página (ex.: sair da conta), o
+//    carrinho acompanha. Também não quebra se o api.js ainda
+//    não terminou de carregar quando este arquivo começa.
 // ============================================================
-const LOGADO = (typeof isLoggedIn === "function") && isLoggedIn();
+function estaLogado() {
+  return (typeof isLoggedIn === "function") && isLoggedIn();
+}
 
 // Mapa: id do produto NA API -> posição dele no prodJson local.
 // O catálogo local (app.js) e o da API têm os mesmos produtos,
@@ -63,7 +70,7 @@ function indiceParaApiId(indice) {
 const LOCAL_CART_KEY = "gs_cart_local";
 
 function saveLocalCart() {
-  if (!LOGADO) localStorage.setItem(LOCAL_CART_KEY, JSON.stringify(cart));
+  if (!estaLogado()) localStorage.setItem(LOCAL_CART_KEY, JSON.stringify(cart));
 }
 
 function loadLocalCart() {
@@ -85,6 +92,7 @@ async function loadCartFromApi() {
       itemId: item.itemId,                 // id do item LÁ no servidor
       identifier: "api-" + item.productId, // chave única na tela
       id: item.productId,
+      index: item.productId - 1,           // posição no prodJson local
       size: 2,                             // duração padrão (50 min)
       qt: item.quantity,
     }));
@@ -186,7 +194,7 @@ c('.prodInfo--addButton').addEventListener('click', async () => {
     let productId = prodJson[modalKey].id;
     let identifier = productId + '@' + size;
 
-    if (LOGADO) {
+    if (estaLogado()) {
         // O preço é por produto (a duração não muda o preço),
         // então a API recebe só o id do produto e a quantidade.
         try {
@@ -200,7 +208,10 @@ c('.prodInfo--addButton').addEventListener('click', async () => {
         if (key > -1) {
             cart[key].qt += modalQT;
         } else {
-            cart.push({ identifier, id: productId, size, qt: modalQT });
+            // Guardamos também o ÍNDICE no prodJson: o catálogo
+            // antigo repete o id 7 em dois produtos, então só o
+            // id não basta para saber qual produto é.
+            cart.push({ identifier, id: productId, index: modalKey, size, qt: modalQT });
         }
         saveLocalCart();
     }
@@ -238,7 +249,11 @@ function updateCart() {
 
         for (let i in cart) {
             // Acha o produto no catálogo local (para foto e preço).
-            let productItem = prodJson[apiIdParaIndice(cart[i].id)] || prodJson.find((item) => item.id == cart[i].id);
+            // Se o item guarda o índice, usamos ele: é o único jeito
+            // certo, porque o catálogo repete o id 7 em dois produtos.
+            let productItem = (typeof cart[i].index === "number" && prodJson[cart[i].index])
+                ? prodJson[cart[i].index]
+                : (prodJson[apiIdParaIndice(cart[i].id)] || prodJson.find((item) => item.id == cart[i].id));
             if (!productItem) continue;
             subtotal += productItem.price * cart[i].qt;
 
@@ -260,7 +275,7 @@ function updateCart() {
 
             // Botão "-" : tira 1, ou remove o item se era o último.
             cartItem.querySelector('.cart--item-qtmenos').addEventListener('click', async () => {
-                if (LOGADO) {
+                if (estaLogado()) {
                     try {
                         if (cart[i].qt > 1) await apiUpdateCartItem(cart[i].itemId, cart[i].qt - 1);
                         else await apiRemoveCartItem(cart[i].itemId);
@@ -276,7 +291,7 @@ function updateCart() {
 
             // Botão "+" : soma 1.
             cartItem.querySelector('.cart--item-qtmais').addEventListener('click', async () => {
-                if (LOGADO) {
+                if (estaLogado()) {
                     try {
                         await apiUpdateCartItem(cart[i].itemId, cart[i].qt + 1);
                         await loadCartFromApi();
@@ -318,7 +333,7 @@ if (finalizarBtn) {
       alert("Seu carrinho está vazio.");
       return;
     }
-    if (!LOGADO) {
+    if (!estaLogado()) {
       alert("Faça login (ou crie sua conta) para finalizar a compra.");
       window.location.href = "login.html";
       return;
@@ -408,7 +423,7 @@ function showPixPanel(order, pix, paymentMessage) {
 // 9) INÍCIO — carrega o carrinho certo e desenha a tela
 // ============================================================
 (async function initCart() {
-  if (LOGADO) await loadCartFromApi();
+  if (estaLogado()) await loadCartFromApi();
   else loadLocalCart();
   updateCart();
 })();
