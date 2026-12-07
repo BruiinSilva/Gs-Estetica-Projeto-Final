@@ -207,7 +207,14 @@
 
 
     <script src="js/app.js"></script>
+    <!-- api.js ANTES do cart-api.js e do header.js. -->
+    <script src="js/api.js"></script>
+    <!-- cart-api.js SUBSTITUI o u.js antigo (não carregue os dois
+         juntos: os dois declaram "let cart" e a página quebra).
+         O carrossel NÃO morava no u.js — ele está no scripit.js
+         (que só existe na index.html e continua lá). -->
+    <script src="js/cart-api.js"></script>
+    <script src="js/header.js"></script>
     <script src="js/nav.js"></script>
-    <script src="js/u.js"></script>
 </body>
 </html>

@@ -12,6 +12,9 @@ function currentSlide(n) {
 function showSlides(n) {
   let i;
   let slides = document.getElementsByClassName("mySlides");
+  // Esta página não tem carrossel (ex.: login.html): não há nada
+  // para mostrar, então sai sem erro em vez de quebrar.
+  if (slides.length === 0) return;
   let dots = document.getElementsByClassName("dot");
   if (n > slides.length) {slideIndex = 1}    
   if (n < 1) {slideIndex = slides.length}

@@ -136,5 +136,10 @@ async function updateHeaderUser() {
   }
 }
 
-// Roda quando a página termina de carregar.
-document.addEventListener("DOMContentLoaded", updateHeaderUser);
+// Roda quando a página termina de carregar. Se o DOM já estiver
+// pronto (script carregou depois do evento), roda na hora.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", updateHeaderUser);
+} else {
+  updateHeaderUser();
+}
