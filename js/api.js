@@ -169,3 +169,36 @@ function apiCancelOrder(orderId) {
 function apiHealth() {
   return apiFetch("/api/health");
 }
+
+// ============================================================
+// 6) LOGIN SOCIAL — Google, Facebook e LinkedIn
+//    Os Client IDs são públicos; o backend diz em
+//    /api/auth/social-config quais provedores já estão
+//    configurados. O botão só abre o login do provedor
+//    quando ele está configurado.
+// ============================================================
+
+/** Diz quais provedores estão configurados: { googleClientId, facebookAppId, linkedinClientId }. */
+function apiSocialConfig() {
+  return apiFetch("/api/auth/social-config");
+}
+
+/** Entra com o ID token que o botão do Google devolveu. Retorna { token, user }. */
+async function apiGoogleLogin(idToken) {
+  const data = await apiFetch("/api/auth/google", {
+    method: "POST",
+    body: { token: idToken },
+  });
+  saveToken(data.token);
+  return data;
+}
+
+/** Entra com o token de acesso que o login do Facebook devolveu. Retorna { token, user }. */
+async function apiFacebookLogin(accessToken) {
+  const data = await apiFetch("/api/auth/facebook", {
+    method: "POST",
+    body: { token: accessToken },
+  });
+  saveToken(data.token);
+  return data;
+}

@@ -15,4 +15,7 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
     boolean existsByEmail(String email);
+
+    // Acha a conta ligada a um provedor social (ex.: GOOGLE + "sub" do Google).
+    Optional<User> findByProviderAndProviderId(String provider, String providerId);
 }

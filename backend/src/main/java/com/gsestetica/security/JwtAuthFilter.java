@@ -73,6 +73,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register")) {
             return true;
         }
+        // Login social (Google, Facebook, LinkedIn) também é público:
+        // é por ele que a pessoa ENTRA; o token só existe depois.
+        if (path.startsWith("/api/auth/google") || path.startsWith("/api/auth/facebook")
+                || path.startsWith("/api/auth/linkedin") || path.startsWith("/api/auth/social-config")) {
+            return true;
+        }
         // Catálogo é público (qualquer visitante vê os produtos).
         if (path.startsWith("/api/products") && method.equalsIgnoreCase("GET")) {
             return true;

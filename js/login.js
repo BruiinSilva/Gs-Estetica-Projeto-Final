@@ -143,3 +143,136 @@ if (document.readyState === "loading") {
 } else {
   updateHeaderUser();
 }
+
+// ============================================================
+// 5) LOGIN SOCIAL — Google, Facebook e LinkedIn
+//    Os ícones da página têm data-provider="google|facebook|
+//    linkedin" (um em cada painel) e agora chamam o login de
+//    verdade. Cada provedor só funciona depois que o Client ID
+//    dele estiver configurado no backend (o site pergunta em
+//    /api/auth/social-config). Sem configuração, o botão avisa
+//    que ainda não está pronto — nunca finge que entrou.
+// ============================================================
+
+// Volta do LinkedIn: o backend devolve #token=<jwt> no endereço
+// (ou #social=erro&mensagem=... se deu errado ou cancelou).
+(function handleSocialReturn() {
+  var hash = window.location.hash || "";
+  var params = new URLSearchParams(hash.replace(/^#/, ""));
+  var token = params.get("token");
+  if (token) {
+    saveToken(token);
+    // Limpa o token do endereço (ele já está guardado).
+    history.replaceState(null, "", window.location.pathname);
+    showAuthMessage("Login feito! Redirecionando...", false);
+    updateHeaderUser();
+    setTimeout(function () { window.location.href = "index.html"; }, 800);
+    return;
+  }
+  if (params.get("social") === "erro" && params.get("mensagem")) {
+    showAuthMessage(decodeURIComponent(params.get("mensagem")), true);
+    history.replaceState(null, "", window.location.pathname);
+  }
+})();
+
+// Carrega um script externo uma só vez e avisa quando estiver pronto.
+function loadScriptOnce(src) {
+  return new Promise(function (resolve, reject) {
+    if (document.querySelector('script[src="' + src + '"]')) return resolve();
+    var s = document.createElement("script");
+    s.src = src; s.async = true; s.defer = true;
+    s.onload = resolve;
+    s.onerror = function () { reject(new Error("Não consegui carregar " + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+// Pergunta ao backend quais provedores estão configurados (uma só vez).
+var socialConfigPromise = null;
+function getSocialConfig() {
+  if (!socialConfigPromise) {
+    socialConfigPromise = apiSocialConfig().catch(function () {
+      return { googleClientId: "", facebookAppId: "", linkedinClientId: "" };
+    });
+  }
+  return socialConfigPromise;
+}
+
+function socialLoginDone(data) {
+  showAuthMessage("Login feito! Olá, " + data.user.name + ".", false);
+  updateHeaderUser();
+  setTimeout(function () { window.location.href = "index.html"; }, 800);
+}
+
+// ---------- GOOGLE ----------
+// Abre a janelinha "Entrar com o Google" (Google Identity Services).
+// O Google devolve um ID token, que mandamos ao backend validar.
+async function loginWithGoogle() {
+  var cfg = await getSocialConfig();
+  if (!cfg.googleClientId) {
+    showAuthMessage("Login com Google ainda não configurado. Use o e-mail e a senha.", true);
+    return;
+  }
+  try {
+    await loadScriptOnce("https://accounts.google.com/gsi/client");
+    google.accounts.id.initialize({
+      client_id: cfg.googleClientId,
+      callback: function (resp) {
+        apiGoogleLogin(resp.credential)
+          .then(socialLoginDone)
+          .catch(function (err) { showAuthMessage(err.message, true); });
+      },
+    });
+    google.accounts.id.prompt();
+  } catch (err) {
+    showAuthMessage("Não consegui abrir o login do Google. Tente de novo.", true);
+  }
+}
+
+// ---------- FACEBOOK ----------
+// Abre o login do Facebook (SDK oficial) pedindo o e-mail.
+async function loginWithFacebook() {
+  var cfg = await getSocialConfig();
+  if (!cfg.facebookAppId) {
+    showAuthMessage("Login com Facebook ainda não configurado. Use o e-mail e a senha.", true);
+    return;
+  }
+  try {
+    await loadScriptOnce("https://connect.facebook.net/pt_BR/sdk.js");
+    FB.init({ appId: cfg.facebookAppId, cookie: false, xfbml: false, version: "v21.0" });
+    FB.login(function (resp) {
+      if (!resp.authResponse) {
+        showAuthMessage("Login com Facebook cancelado.", true);
+        return;
+      }
+      apiFacebookLogin(resp.authResponse.accessToken)
+        .then(socialLoginDone)
+        .catch(function (err) { showAuthMessage(err.message, true); });
+    }, { scope: "email" });
+  } catch (err) {
+    showAuthMessage("Não consegui abrir o login do Facebook. Tente de novo.", true);
+  }
+}
+
+// ---------- LINKEDIN ----------
+// O LinkedIn usa redirecionamento: o backend manda o navegador
+// ao LinkedIn e depois volta para cá com #token= no endereço.
+async function loginWithLinkedIn() {
+  var cfg = await getSocialConfig();
+  if (!cfg.linkedinClientId) {
+    showAuthMessage("Login com LinkedIn ainda não configurado. Use o e-mail e a senha.", true);
+    return;
+  }
+  window.location.href = API_BASE_URL + "/api/auth/linkedin";
+}
+
+// Liga os ícones da página (existem dois de cada: um em cada painel).
+document.querySelectorAll("[data-provider]").forEach(function (el) {
+  el.addEventListener("click", function (e) {
+    e.preventDefault(); // o link é "#": não deixa a página pular para o topo
+    var provider = el.getAttribute("data-provider");
+    if (provider === "google") loginWithGoogle();
+    else if (provider === "facebook") loginWithFacebook();
+    else if (provider === "linkedin") loginWithLinkedIn();
+  });
+});

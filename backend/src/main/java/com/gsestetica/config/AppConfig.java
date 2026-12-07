@@ -32,6 +32,15 @@ public class AppConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * Cliente HTTP usado pelo login social para conferir os tokens
+     * direto com Google, Facebook e LinkedIn (servidor com servidor).
+     */
+    @Bean
+    public org.springframework.web.client.RestTemplate restTemplate() {
+        return new org.springframework.web.client.RestTemplate();
+    }
+
     /** Libera o acesso à API só para as origens do site. */
     @Bean
     public WebMvcConfigurer corsConfigurer() {
