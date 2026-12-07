@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GS Estética — Demonstração do backend</title>
+<!--
+  GS ESTÉTICA — PÁGINA DE DEMONSTRAÇÃO
+  =====================================
+  Esta página serve para VER o backend funcionando, sem hospedar
+  nada e sem mexer no site original. Ela usa o mesmo js/api.js
+  que vai para o site de verdade.
+
+  PARA TESTAR (depois de rodar "mvn spring-boot:run"):
+  1. Abra http://localhost:8080/demo.html
+  2. Crie uma conta (nome, e-mail e senha) e entre.
+  3. Clique em "Adicionar" em um produto e veja o carrinho.
+  4. Clique em "Finalizar compra" e veja o pedido criado.
+     (O Pix só aparece quando o token do Mercado Pago estiver
+     configurado; sem ele, o pedido fica PENDENTE e a página
+     explica o que falta.)
+-->
+<style>
+  * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+  body { margin: 0; background: #fdf2f5; color: #333; }
+  header { background: #b76e79; color: #fff; padding: 20px; text-align: center; }
+  header p { margin: 5px 0 0; opacity: .9; }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; }
+  section { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  h2 { margin-top: 0; color: #b76e79; }
+  input, button { padding: 10px; margin: 4px 0; border-radius: 6px; border: 1px solid #ccc; font-size: 15px; }
+  input { width: 100%; }
+  button { background: #b76e79; color: #fff; border: none; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.secundario { background: #888; }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; }
+  .linha input { flex: 1; min-width: 140px; }
+  #msg { font-weight: bold; min-height: 20px; }
+  .erro { color: #c0392b; } .ok { color: #27ae60; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .card { border: 1px solid #eee; border-radius: 8px; padding: 12px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 4px 0; font-size: 14px; }
+  .preco { font-size: 18px; font-weight: bold; color: #b76e79; }
+  .passos { background: #fff8e1; border-left: 4px solid #f0ad4e; padding: 12px; border-radius: 6px; }
+  .passos li { margin: 4px 0; }
+  #pix img { max-width: 220px; display: block; margin: 10px auto; }
+  #pix input { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border-bottom: 1px solid #eee; padding: 6px; text-align: left; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GS Estética — Demonstração</h1>
+  <p>Login, cadastro, carrinho, checkout e Pix — tudo ligado no backend Java.</p>
+  <p id="quem">Você está navegando como visitante.</p>
+</header>
+
+<main>
+  <section class="passos">
+    <strong>Como testar (passo a passo):</strong>
+    <ol>
+      <li>Crie uma conta abaixo (nome, e-mail e senha com 6+ letras).</li>
+      <li>Adicione produtos ao carrinho.</li>
+      <li>Clique em <strong>Finalizar compra</strong> e veja o pedido.</li>
+      <li>Se o Pix estiver configurado, o QR Code aparece; se não estiver, a página avisa o que falta.</li>
+    </ol>
+  </section>
+
+  <p id="msg"></p>
+
+  <!-- 1) CONTA -->
+  <section>
+    <h2>1. Sua conta</h2>
+    <div class="linha">
+      <input id="nome" type="text" placeholder="Seu nome (só para criar a conta)">
+      <input id="email" type="email" placeholder="Seu e-mail">
+      <input id="senha" type="password" placeholder="Senha (mín. 6 caracteres)">
+    </div>
+    <button id="btn-cadastrar">Criar minha conta</button>
+    <button id="btn-entrar">Entrar</button>
+    <button id="btn-sair" class="secundario">Sair</button>
+  </section>
+
+  <!-- 2) CATÁLOGO -->
+  <section>
+    <h2>2. Catálogo (massagens e pacotes)</h2>
+    <div id="produtos" class="grid"><p>Carregando produtos...</p></div>
+  </section>
+
+  <!-- 3) CARRINHO -->
+  <section>
+    <h2>3. Seu carrinho</h2>
+    <div id="carrinho"><p>Carrinho vazio.</p></div>
+    <p id="totais"></p>
+    <button id="btn-finalizar">Finalizar compra</button>
+    <button id="btn-limpar" class="secundario">Esvaziar carrinho</button>
+  </section>
+
+  <!-- 4) PIX / PEDIDO -->
+  <section id="pix" style="display:none">
+    <h2>4. Pagamento Pix</h2>
+    <div id="pix-conteudo"></div>
+  </section>
+
+  <!-- 5) MEUS PEDIDOS -->
+  <section>
+    <h2>5. Meus pedidos</h2>
+    <button id="btn-pedidos">Atualizar meus pedidos</button>
+    <div id="pedidos"><p>Faça login para ver seus pedidos.</p></div>
+  </section>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+/**
+ * Lógica da demonstração — tudo em JavaScript simples:
+ * cada botão chama uma função do api.js, que fala com o backend.
+ * Abra o console do navegador (F12) para ver as respostas da API.
+ */
+const $ = (id) => document.getElementById(id);
+const msg = $("msg");
+function dizer(texto, erro) {
+  msg.textContent = texto;
+  msg.className = erro ? "erro" : "ok";
+}
+const reais = (v) => "R$ " + Number(v).toFixed(2);
+
+// ---------- Quem está logado? ----------
+async function atualizarQuem() {
+  if (!isLoggedIn()) {
+    $("quem").textContent = "Você está navegando como visitante.";
+    return;
+  }
+  try {
+    const eu = await apiMe();
+    $("quem").textContent = "Logado como " + eu.name + " (" + eu.email + ")";
+  } catch (e) {
+    clearToken();
+    $("quem").textContent = "Sua sessão expirou. Entre novamente.";
+  }
+}
+
+// ---------- Catálogo ----------
+let produtos = [];
+async function carregarProdutos() {
+  try {
+    produtos = await apiListProducts();
+    $("produtos").innerHTML = produtos.map((p) => `
+      <div class="card">
+        <h3>${p.name}</h3>
+        <p>${p.description || ""}</p>
+        <p class="preco">${reais(p.price)}</p>
+        <p>${p.durationMinutes ? "Duração: " + p.durationMinutes + " min" : ""}</p>
+        <button onclick="adicionar(${p.id})">Adicionar ao carrinho</button>
+      </div>`).join("");
+  } catch (e) {
+    $("produtos").innerHTML = "<p>Não consegui carregar o catálogo: " + e.message + "</p>";
+  }
+}
+
+// ---------- Carrinho ----------
+async function adicionar(productId) {
+  if (!isLoggedIn()) {
+    dizer("Faça login (ou crie sua conta) antes de adicionar ao carrinho.", true);
+    return;
+  }
+  try {
+    await apiAddToCart(productId, 1);
+    dizer("Produto adicionado ao carrinho!");
+    carregarCarrinho();
+  } catch (e) { dizer(e.message, true); }
+}
+
+async function carregarCarrinho() {
+  if (!isLoggedIn()) {
+    $("carrinho").innerHTML = "<p>Faça login para ver seu carrinho salvo no servidor.</p>";
+    $("totais").textContent = "";
+    return;
+  }
+  try {
+    const c = await apiGetCart();
+    if (c.items.length === 0) {
+      $("carrinho").innerHTML = "<p>Carrinho vazio.</p>";
+      $("totais").textContent = "";
+      return;
+    }
+    $("carrinho").innerHTML = `<table>
+      <tr><th>Produto</th><th>Qtd.</th><th>Preço</th><th></th></tr>
+      ${c.items.map((i) => `<tr>
+        <td>${i.productName}</td>
+        <td>
+          <button onclick="mudarQtd(${i.itemId}, ${i.quantity - 1})">-</button>
+          ${i.quantity}
+          <button onclick="mudarQtd(${i.itemId}, ${i.quantity + 1})">+</button>
+        </td>
+        <td>${reais(i.lineTotal)}</td>
+        <td><button onclick="remover(${i.itemId})">Remover</button></td>
+      </tr>`).join("")}
+    </table>`;
+    $("totais").textContent =
+      `Subtotal ${reais(c.subtotal)}  •  Desconto (10%) ${reais(c.discount)}  •  Total ${reais(c.total)}`;
+  } catch (e) { dizer(e.message, true); }
+}
+
+async function mudarQtd(itemId, novaQtd) {
+  try {
+    if (novaQtd <= 0) await apiRemoveCartItem(itemId);
+    else await apiUpdateCartItem(itemId, novaQtd);
+    carregarCarrinho();
+  } catch (e) { dizer(e.message, true); }
+}
+async function remover(itemId) {
+  try { await apiRemoveCartItem(itemId); carregarCarrinho(); }
+  catch (e) { dizer(e.message, true); }
+}
+
+// ---------- Checkout + Pix ----------
+async function finalizar() {
+  if (!isLoggedIn()) { dizer("Faça login antes de finalizar a compra.", true); return; }
+  try {
+    const res = await apiCheckout();       // carrinho vira pedido
+    const order = res.order;
+    dizer("Pedido #" + order.id + " criado! Total " + reais(order.total) + ".");
+    carregarCarrinho();
+
+    // Tenta gerar o Pix do pedido.
+    let pix = null;
+    try { pix = await apiPayOrder(order.id); } catch (e) { /* sem Pix configurado */ }
+
+    const box = $("pix");
+    box.style.display = "block";
+    let html = `<p><strong>Pedido #${order.id}</strong> — Status: ${order.status} — Total: ${reais(order.total)}</p>`;
+    if (pix && pix.pixQrCodeBase64) {
+      html += `<p>Escaneie o QR Code com o app do seu banco:</p>
+        <img src="data:image/png;base64,${pix.pixQrCodeBase64}" alt="QR Code Pix">
+        <p>Ou copie o código Pix:</p>
+        <input id="pix-code" readonly value="${pix.pixCopyPaste || ""}">
+        <button onclick="copiarPix()">Copiar código Pix</button>`;
+    } else {
+      html += `<p>${res.paymentMessage || "Pagamento via Pix ainda não configurado."}</p>`;
+    }
+    $("pix-conteudo").innerHTML = html;
+    box.scrollIntoView({ behavior: "smooth" });
+    carregarPedidos();
+  } catch (e) { dizer(e.message, true); }
+}
+function copiarPix() {
+  const input = $("pix-code");
+  input.select();
+  navigator.clipboard.writeText(input.value);
+  dizer("Código Pix copiado!");
+}
+
+// ---------- Pedidos ----------
+async function carregarPedidos() {
+  if (!isLoggedIn()) {
+    $("pedidos").innerHTML = "<p>Faça login para ver seus pedidos.</p>";
+    return;
+  }
+  try {
+    const lista = await apiListOrders();
+    if (lista.length === 0) { $("pedidos").innerHTML = "<p>Você ainda não tem pedidos.</p>"; return; }
+    $("pedidos").innerHTML = `<table>
+      <tr><th>Pedido</th><th>Status</th><th>Total</th><th>Itens</th></tr>
+      ${lista.map((o) => `<tr>
+        <td>#${o.id}</td><td>${o.status}</td><td>${reais(o.total)}</td>
+        <td>${o.items.map((i) => i.productName + " (x" + i.quantity + ")").join(", ")}</td>
+      </tr>`).join("")}
+    </table>`;
+  } catch (e) { dizer(e.message, true); }
+}
+
+// ---------- Botões da conta ----------
+$("btn-cadastrar").onclick = async () => {
+  try {
+    const data = await apiRegister($("nome").value.trim(), $("email").value.trim(), $("senha").value);
+    dizer("Conta criada! Bem-vinda(o), " + data.user.name + ".");
+    atualizarQuem(); carregarCarrinho(); carregarPedidos();
+  } catch (e) { dizer(e.message, true); }
+};
+$("btn-entrar").onclick = async () => {
+  try {
+    const data = await apiLogin($("email").value.trim(), $("senha").value);
+    dizer("Login feito! Olá, " + data.user.name + ".");
+    atualizarQuem(); carregarCarrinho(); carregarPedidos();
+  } catch (e) { dizer(e.message, true); }
+};
+$("btn-sair").onclick = () => {
+  apiLogout();
+  dizer("Você saiu da conta.");
+  atualizarQuem(); carregarCarrinho(); carregarPedidos();
+};
+$("btn-finalizar").onclick = finalizar;
+$("btn-limpar").onclick = async () => {
+  if (!isLoggedIn()) return dizer("Faça login primeiro.", true);
+  await apiClearCart(); carregarCarrinho();
+};
+$("btn-pedidos").onclick = carregarPedidos;
+
+// ---------- Início ----------
+atualizarQuem();
+carregarProdutos();
+carregarCarrinho();
+</script>
+</body>
+</html>
