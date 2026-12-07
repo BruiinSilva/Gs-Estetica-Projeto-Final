@@ -34,6 +34,15 @@ public class Dtos {
             @NotBlank String password
     ) {}
 
+    // ---------- Entrada: login social (Google / Facebook) ----------
+    // O "token" aqui é o que o provedor devolve no navegador:
+    // no Google, o ID token; no Facebook, o token de acesso.
+    // O backend confere esse token direto com o provedor antes
+    // de deixar entrar — nunca confia só no que o navegador diz.
+    public record SocialTokenRequest(
+            @NotBlank(message = "Faltou o token do provedor") String token
+    ) {}
+
     // ---------- Saída: usuário logado (sem senha!) ----------
     public record UserResponse(Long id, String name, String email) {}
 

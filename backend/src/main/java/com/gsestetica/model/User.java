@@ -27,8 +27,24 @@ public class User {
     private String email;
 
     // Hash da senha (BCrypt). Nunca a senha original.
+    // Contas criadas pelo login social não têm senha: guardamos um
+    // hash aleatório que ninguém conhece, só para a coluna (que é
+    // obrigatória) não ficar vazia.
     @Column(nullable = false)
     private String passwordHash;
+
+    // De onde veio a conta: EMAIL (cadastro normal), GOOGLE,
+    // FACEBOOK ou LINKEDIN. As colunas são opcionais (nullable):
+    // as contas antigas, criadas antes do login social, ficam com
+    // null aqui — e null significa EMAIL. Isso é de propósito,
+    // para o banco antigo aceitar as colunas novas sem quebrar.
+    @Column
+    private String provider;
+
+    // O id da pessoa no provedor (ex.: o "sub" do Google).
+    // Só existe para contas sociais.
+    @Column
+    private String providerId;
 
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -45,6 +61,12 @@ public class User {
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    public String getProvider() { return provider; }
+    public void setProvider(String provider) { this.provider = provider; }
+
+    public String getProviderId() { return providerId; }
+    public void setProviderId(String providerId) { this.providerId = providerId; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

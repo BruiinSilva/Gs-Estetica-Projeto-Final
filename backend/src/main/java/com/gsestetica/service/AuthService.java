@@ -12,6 +12,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Optional;
+import java.util.UUID;
+
 /**
  * AUTH SERVICE — CADASTRO, LOGIN E "QUEM SOU EU"
  * ===============================================
@@ -67,6 +70,45 @@ public class AuthService {
         User user = users.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado."));
         return new UserResponse(user.getId(), user.getName(), user.getEmail());
+    }
+
+    /**
+     * LOGIN SOCIAL — entra (ou cria a conta) com Google/Facebook/LinkedIn.
+     * ======================================================================
+     * O SocialAuthService já conferiu o token direto com o provedor
+     * antes de chamar aqui — então o e-mail e o nome já são confiáveis.
+     *
+     *  - Se já existe conta com este e-mail (criada com senha ou por
+     *    outro provedor), a pessoa entra nela. Se a conta ainda não
+     *    estava ligada a este provedor, ligamos agora.
+     *  - Se não existe, criamos a conta com o nome e o e-mail do
+     *    provedor. A senha fica um hash aleatório que ninguém
+     *    conhece: essa conta só entra pelo provedor, nunca por senha.
+     */
+    public AuthResponse loginSocial(String provider, String providerId, String email, String name) {
+        Optional<User> byProvider = users.findByProviderAndProviderId(provider, providerId);
+        if (byProvider.isPresent()) {
+            return toAuthResponse(byProvider.get());
+        }
+        Optional<User> byEmail = users.findByEmail(email);
+        if (byEmail.isPresent()) {
+            User user = byEmail.get();
+            if (user.getProviderId() == null) {
+                user.setProvider(provider);
+                user.setProviderId(providerId);
+                users.save(user);
+            }
+            return toAuthResponse(user);
+        }
+        User user = new User();
+        user.setName(name);
+        user.setEmail(email);
+        user.setProvider(provider);
+        user.setProviderId(providerId);
+        // Hash aleatório: a conta social não tem senha utilizável.
+        user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+        users.save(user);
+        return toAuthResponse(user);
     }
 
     // Monta a resposta padrão: token + dados do usuário (sem senha).
