@@ -1,0 +1,6 @@
+# Gerado pelo Maven (não vai para o Git)
+target/
+# Banco local H2 (dados de teste do seu computador)
+data/
+# Arquivos de ambiente / segredos (nunca versione token!)
+.env
